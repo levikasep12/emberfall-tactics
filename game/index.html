@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberfall Tactics — a turn-based tactics campaign</title>
+<style>
+  :root{
+    --ink:#f3e9d2; --dim:#c9b896; --panel:#1d1626ee; --panel2:#2a1f38ee;
+    --gold:#f2b544; --ember:#ff7a3c; --teal:#39d0c4; --red:#ff5d5d; --line:#57406e;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  html,body{height:100%}
+  body{
+    font-family:Georgia,'Iowan Old Style','Times New Roman',serif; color:var(--ink);
+    background:radial-gradient(1200px 700px at 50% -10%, #4a2c5a 0%, #241631 45%, #120b1c 100%);
+    overflow:hidden; user-select:none;
+  }
+  #app{display:flex; height:100vh; width:100vw}
+  #stage{position:relative; flex:1; min-width:0}
+  canvas#board{position:absolute; inset:0; width:100%; height:100%; display:block; cursor:pointer}
+  #topbar{
+    position:absolute; top:0; left:0; right:0; display:flex; align-items:center; gap:14px;
+    padding:10px 16px; pointer-events:none;
+    background:linear-gradient(180deg,#120b1ccc,transparent);
+  }
+  #topbar h1{font-size:26px; letter-spacing:2px; color:var(--gold); text-shadow:0 2px 10px #000}
+  #topbar h1 span{color:var(--ember)}
+  #chapter{font-size:14px; color:var(--dim); letter-spacing:1px}
+  #objective{margin-left:auto; font-size:14px; color:var(--ink); background:#00000055;
+    border:1px solid var(--line); border-radius:8px; padding:6px 12px}
+  #turnbar{
+    position:absolute; top:58px; left:16px; display:flex; gap:6px; align-items:center;
+    background:#00000066; border:1px solid var(--line); border-radius:10px; padding:6px 8px;
+  }
+  #turnbar .lbl{font-size:11px; letter-spacing:2px; color:var(--dim); margin-right:2px}
+  .chip{width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size:17px; border:2px solid #00000088; position:relative; transition:transform .15s}
+  .chip.hero{background:radial-gradient(circle at 35% 30%,#ffe9b0,#c98a2d)}
+  .chip.enemy{background:radial-gradient(circle at 35% 30%,#ffb0a0,#a52f2f)}
+  .chip.active{transform:scale(1.25); border-color:#fff; box-shadow:0 0 14px var(--gold)}
+  .chip.done{opacity:.35; filter:grayscale(.8)}
+  .chip .hp{position:absolute; bottom:-5px; right:-5px; background:#120b1c; color:#fff;
+    font-size:10px; border-radius:8px; padding:0 4px; border:1px solid var(--line)}
+  #banner{
+    position:absolute; left:50%; top:34%; transform:translate(-50%,-50%) scale(.9);
+    font-size:54px; letter-spacing:6px; color:var(--gold); text-shadow:0 4px 24px #000,0 0 60px #ff7a3c88;
+    opacity:0; pointer-events:none; transition:opacity .25s, transform .25s; text-align:center; white-space:nowrap;
+  }
+  #banner.show{opacity:1; transform:translate(-50%,-50%) scale(1)}
+  #banner small{display:block; font-size:17px; letter-spacing:3px; color:var(--ink); margin-top:6px}
+  #side{
+    width:322px; flex:none; display:flex; flex-direction:column; gap:10px; padding:14px;
+    background:linear-gradient(180deg,var(--panel2),var(--panel)); border-left:1px solid var(--line);
+    overflow-y:auto;
+  }
+  .card{background:#00000044; border:1px solid var(--line); border-radius:12px; padding:12px}
+  .card h2{font-size:13px; letter-spacing:3px; color:var(--gold); margin-bottom:8px; font-weight:normal}
+  #unitName{font-size:23px; color:#fff}
+  #unitClass{font-size:13px; color:var(--dim); letter-spacing:1px; margin-bottom:8px}
+  .bar{height:12px; background:#00000088; border:1px solid var(--line); border-radius:6px; overflow:hidden; margin:4px 0 8px}
+  .bar i{display:block; height:100%; background:linear-gradient(90deg,#7ee787,#2ea043); transition:width .3s}
+  .bar.mp i{background:linear-gradient(90deg,#79c0ff,#1f6feb)}
+  .stats{display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; text-align:center}
+  .stats div{background:#ffffff10; border-radius:8px; padding:6px 2px}
+  .stats b{display:block; font-size:18px; color:#fff}
+  .stats span{font-size:10px; letter-spacing:1px; color:var(--dim)}
+  #ability{margin-top:10px; font-size:13.5px; line-height:1.45; color:var(--ink)}
+  #ability b{color:var(--teal)}
+  #forecast{font-size:14px; line-height:1.5; min-height:42px}
+  #forecast b{color:var(--ember)}
+  .row{display:flex; gap:8px}
+  button{
+    flex:1; font-family:inherit; font-size:15px; letter-spacing:1px; cursor:pointer;
+    color:#1c1026; background:linear-gradient(180deg,#ffd97a,#f2b544); border:0; border-radius:10px;
+    padding:11px 8px; box-shadow:0 3px 0 #9a6a14; transition:transform .05s, filter .15s;
+  }
+  button:hover{filter:brightness(1.08)} button:active{transform:translateY(2px); box-shadow:0 1px 0 #9a6a14}
+  button:disabled{opacity:.4; cursor:default; filter:grayscale(.6)}
+  button.ghost{background:#ffffff14; color:var(--ink); box-shadow:none; border:1px solid var(--line); font-size:13px; padding:8px 4px}
+  button.danger{background:linear-gradient(180deg,#ffb0a0,#ff7a5c); box-shadow:0 3px 0 #8c2f1a}
+  #log{flex:1; min-height:110px; font-size:13px; line-height:1.55; color:var(--dim); overflow-y:auto}
+  #log div b{color:var(--ink)} #log .crit{color:var(--gold)} #log .bad{color:var(--red)} #log .good{color:#7ee787}
+  #hint{font-size:12.5px; color:var(--dim); line-height:1.6}
+  kbd{background:#ffffff1c; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 5px; font-family:inherit}
+  #overlay{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(900px 600px at 50% 40%, #2a1f3899, #0c0614e6); z-index:5;
+  }
+  #overlay.hidden{display:none}
+  .sheet{max-width:640px; width:92%; text-align:center; padding:38px 44px;
+    background:linear-gradient(180deg,#2e2142f2,#1a1228f2); border:1px solid var(--gold);
+    border-radius:18px; box-shadow:0 30px 80px #000c}
+  .sheet .sigil{font-size:52px; line-height:1}
+  .sheet h1{font-size:46px; letter-spacing:5px; color:var(--gold); margin:8px 0 2px}
+  .sheet h1 span{color:var(--ember)}
+  .sheet .tag{color:var(--dim); letter-spacing:2px; font-size:14px; margin-bottom:16px}
+  .sheet p{font-size:15.5px; line-height:1.65; color:var(--ink); margin-bottom:14px}
+  .sheet .heroes{display:flex; justify-content:center; gap:18px; margin:16px 0 20px; font-size:13px; color:var(--dim)}
+  .sheet .heroes div b{display:block; font-size:30px; margin-bottom:2px}
+  .sheet button{max-width:320px; width:100%; font-size:18px; padding:14px}
+  .sheet .row{justify-content:center; margin-top:10px}
+  .sheet .row button{max-width:150px}
+  .sheet button.sel{outline:2px solid #fff}
+  #toast{
+    position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
+    background:#000000aa; border:1px solid var(--line); color:var(--ink); font-size:14px;
+    padding:8px 16px; border-radius:20px; opacity:0; transition:opacity .2s; pointer-events:none; white-space:nowrap;
+  }
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="board"></canvas>
+    <div id="topbar">
+      <h1>EMBER<span>FALL</span></h1>
+      <div id="chapter">Chapter I</div>
+      <div id="objective">Defeat every ash-spawn</div>
+    </div>
+    <div id="turnbar"><span class="lbl">TURN ORDER</span></div>
+    <div id="banner"></div>
+    <div id="toast"></div>
+    <div id="overlay"></div>
+  </div>
+  <aside id="side">
+    <div class="card">
+      <h2 id="unitHead">SELECTED</h2>
+      <div id="unitName">—</div>
+      <div id="unitClass">Click a hero to command them</div>
+      <div class="bar"><i id="hpFill" style="width:100%"></i></div>
+      <div class="bar mp"><i id="apFill" style="width:100%"></i></div>
+      <div class="stats">
+        <div><b id="stAtk">–</b><span>ATTACK</span></div>
+        <div><b id="stDef">–</b><span>DEFENSE</span></div>
+        <div><b id="stMov">–</b><span>MOVE</span></div>
+        <div><b id="stRng">–</b><span>RANGE</span></div>
+        <div><b id="stHp">–</b><span>HEALTH</span></div>
+        <div><b id="stAp">–</b><span>ACTIONS</span></div>
+      </div>
+      <div id="ability"></div>
+    </div>
+    <div class="card">
+      <h2>FORECAST</h2>
+      <div id="forecast">Hover a highlighted tile or foe to preview the move or the blow.</div>
+    </div>
+    <div class="row">
+      <button id="btnEnd">End Turn ⏭</button>
+      <button id="btnWait" class="ghost">Wait</button>
+      <button id="btnUndo" class="ghost">Undo Move</button>
+    </div>
+    <div class="row">
+      <button id="btnNext" class="ghost">Next Hero ⇥</button>
+      <button id="btnSound" class="ghost">Sound: On</button>
+      <button id="btnRestart" class="ghost">Restart</button>
+    </div>
+    <div class="card" style="flex:1; display:flex; flex-direction:column">
+      <h2>BATTLE LOG</h2>
+      <div id="log"></div>
+    </div>
+    <div id="hint">
+      <kbd>Click</kbd> select · move · strike &nbsp; <kbd>Tab</kbd> next hero<br>
+      <kbd>Arrows</kbd> cursor · <kbd>Enter</kbd> confirm · <kbd>E</kbd> end turn · <kbd>Esc</kbd> deselect<br>
+      Forest gives cover, high ground hits harder, water slows the crossing.
+    </div>
+  </aside>
+</div>
+<script src="src/game.js"></script>
+</body>
+</html>
